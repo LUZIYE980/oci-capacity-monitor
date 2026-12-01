@@ -1,0 +1,12 @@
+.git
+.env*
+.oci
+secrets
+data
+backups
+*.pem
+*.key
+*.sqlite*
+.venv
+**/__pycache__
+tests

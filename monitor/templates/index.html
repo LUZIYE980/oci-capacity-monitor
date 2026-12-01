@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>甲骨文实例监控</title>
+  <link rel="stylesheet" href="/static/pico.min.css">
+  <link rel="stylesheet" href="/static/monitor.css">
+  <script src="/static/monitor.js" defer></script>
+</head>
+<body>
+  <main class="container">
+    <section class="panel">
+      <h1>甲骨文实例监控</h1>
+      <div class="cards">
+        <div class="card"><small>后台服务</small><strong id="service">正在读取</strong></div>
+        <div class="card"><small>最近任务</small><strong id="recent">正在读取</strong></div>
+        <div class="card"><small>下次重试</small><strong id="next">—</strong></div>
+      </div>
+      <div class="actions">
+        <button type="button" class="outline" id="refresh">刷新状态</button>
+        {% if admin %}
+        <button type="button" class="outline" data-action="resume">启动或继续</button>
+        <button type="button" class="outline" data-action="pause">暂停</button>
+        <button type="button" class="outline" data-action="reset">重置计时</button>
+        <button type="button" data-action="run">再次执行</button>
+        {% else %}
+        <a class="outline" role="button" href="/manage/">管理操作</a>
+        {% endif %}
+      </div>
+      {% if admin %}
+      <form class="interval" id="interval">
+        <label for="quantity">重试间隔</label>
+        <input id="quantity" type="number" min="1" max="86400" value="20" required>
+        <select id="unit" aria-label="时间单位"><option value="60">分钟</option><option value="1">秒</option></select>
+        <button>保存间隔</button>
+      </form>
+      {% endif %}
+    </section>
+    <section class="panel">
+      <h2>本期任务目标</h2>
+      <p class="muted" id="target">等待任务配置。</p>
+      <div class="specs" id="specs" hidden></div>
+    </section>
+    <section class="panel">
+      <h2>实时日志</h2>
+      <p class="muted">上次检查 <span id="checked">—</span> · 重试间隔 <span id="frequency">—</span></p>
+      <div class="stats">
+        <dl><dt>容量不足</dt><dd id="capacity">—</dd></dl>
+        <dl><dt>请求限流</dt><dd id="limited">—</dd></dl>
+        <dl><dt>限流占比（最近日志）</dt><dd id="share">—</dd></dl>
+      </div>
+      <ol id="events" aria-label="最近 100 条日志" tabindex="0"><li>正在读取日志。</li></ol>
+    </section>
+    {% if admin %}
+    <section class="panel">
+      <details id="task-settings">
+        <summary>新建任务</summary>
+        <form id="task" class="task-form">
+          <label class="task-mode" for="mode">开机方式
+            <select id="mode" name="mode"><option value="stack">资源栈</option><option value="direct">直接创建 A1 实例</option></select>
+          </label>
+          <div class="task-fields">
+            <label>甲骨文区域<input name="region" placeholder="例如 mx-monterrey-1" maxlength="48" required></label>
+            <label>重试间隔（分钟）<input name="minutes" type="number" min="1" max="1440" value="20" required></label>
+            <label class="wide" data-mode="stack">资源栈标识（OCID）<input name="stack" maxlength="250" required></label>
+            <label class="wide" data-mode="direct" hidden>区间标识（OCID）<input name="compartment" maxlength="250" required disabled></label>
+            <label data-mode="direct" hidden>子网标识（OCID）<input name="subnet" maxlength="250" required disabled></label>
+            <label data-mode="direct" hidden>ARM 镜像标识（OCID）<input name="image" maxlength="250" required disabled></label>
+            <label data-mode="direct" hidden>可用域名称<input name="ad" maxlength="100" required disabled></label>
+            <label data-mode="direct" hidden>实例名<input name="name" maxlength="63" required disabled></label>
+            <label data-mode="direct" hidden>计算核心（OCPU）<input name="ocpus" type="number" min="1" max="2" value="2" required disabled></label>
+            <label data-mode="direct" hidden>内存（GB）<input name="memory" type="number" min="1" max="12" value="8" required disabled></label>
+            <label data-mode="direct" hidden>启动盘（GB）<input name="boot" type="number" min="50" max="200" value="100" required disabled></label>
+            <label class="wide" data-mode="direct" hidden>SSH 登录公钥<textarea name="ssh" rows="2" maxlength="2200" required disabled></textarea></label>
+            <label class="wide" data-mode="direct" hidden><input name="public_ip" type="checkbox" disabled>为实例分配公网 IP</label>
+          </div>
+          <div class="actions form-actions">
+            <button value="check" class="outline">只读检查</button><button value="task">保存新任务</button>
+          </div>
+        </form>
+      </details>
+    </section>
+    {% endif %}
+    <dialog id="feedback" aria-labelledby="feedback-text">
+      <article><p id="feedback-text"></p><form method="dialog"><button>关闭</button></form></article>
+    </dialog>
+  </main>
+</body>
+</html>

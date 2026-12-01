@@ -1,0 +1,6 @@
+[DEFAULT]
+user=<USER_OCID>
+fingerprint=<API_KEY_FINGERPRINT>
+tenancy=<TENANCY_OCID>
+region=<REGION>
+key_file=/run/oci/oci_api_key.pem

@@ -1,0 +1,6 @@
+{
+  "mode": "stack",
+  "region": "mx-monterrey-1",
+  "stack": "ocid1.ormstack.oc1.mx-monterrey-1.example0000000000000000000",
+  "interval": 1200
+}

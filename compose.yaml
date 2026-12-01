@@ -1,0 +1,35 @@
+services:
+  monitor:
+    build: .
+    env_file: .env
+    environment:
+      MONITOR_BIND: 0.0.0.0
+    restart: unless-stopped
+    volumes:
+      - monitor-data:/data
+      - ./secrets:/run/oci:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 60s
+  gateway:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on:
+      monitor:
+        condition: service_healthy
+    environment:
+      MONITOR_DOMAIN: ${MONITOR_DOMAIN:?Set MONITOR_DOMAIN in .env}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  monitor-data:
+  caddy-data:
+  caddy-config:
