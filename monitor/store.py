@@ -7,6 +7,8 @@ import uuid
 
 
 IDLE = {'level': 'idle', 'message': '等待新建任务。'}
+TASK_CREATED = '任务已创建，等待启动。'
+TASK_STARTED = '已安排立即检查资源，符合条件时才会提交。'
 
 
 class Conflict(Exception):
@@ -49,9 +51,23 @@ class Store:
         db.execute('INSERT INTO event (time,kind,message) VALUES (?,?,?)', (time.time(), kind, message))
         db.execute('DELETE FROM event WHERE id<=(SELECT MAX(id)-500 FROM event)')
 
+    @staticmethod
+    def recover_started_at(db, task):
+        if 'started_at' in task:
+            return
+        first = db.execute(
+            'SELECT time FROM event WHERE message=? AND id > '
+            '(SELECT MAX(id) FROM event WHERE message=?) ORDER BY id LIMIT 1',
+            (TASK_STARTED, TASK_CREATED),
+        ).fetchone()
+        if first:
+            task['started_at'] = first[0]
+
     def snapshot(self):
         with self.tx() as db:
             task = self.load(db)
+            if task:
+                self.recover_started_at(db, task)
             rows = db.execute('SELECT time,kind,message FROM event ORDER BY id DESC LIMIT 100').fetchall()
         return task, [{'at': at, 'kind': kind, 'message': message} for at, kind, message in rows]
 
@@ -62,7 +78,7 @@ class Store:
             if old and (old['enabled'] or locked or old['pending'] or old['resource']):
                 raise Conflict('已有任务正在运行或有待核对的创建请求。请暂停并等候结果明确。')
             task = dict(id=uuid.uuid4().hex, config=config, enabled=False, next=None, updated=time.time(),
-                        level='idle', message='任务已创建，等待启动。', lease=None, lease_until=None,
+                        level='idle', message=TASK_CREATED, started_at=None, lease=None, lease_until=None,
                         pending=None, resource=None, submitted=None, failures=0, manual=False)
             self.save(db, task)
             self.event(db, task['message'])
@@ -75,6 +91,7 @@ class Store:
             if task['lease'] and task['lease_until'] > time.time():
                 raise Conflict('当前检查还在进行，请稍后再试。')
             task.update(lease=None, lease_until=None)
+            self.recover_started_at(db, task)
             if action == 'interval':
                 task['config']['interval'] = interval
                 message = '间隔已保存，将在下一轮等待时生效。'
@@ -89,8 +106,12 @@ class Store:
                 task['next'] = time.time() + task['config']['interval']
                 message = '已从现在重新开始计时。'
             else:
-                task.update(enabled=True, next=time.time(), manual=action == 'run')
-                message = '已安排立即检查资源，符合条件时才会提交。'
+                now = time.time()
+                is_new = task['level'] == 'idle' and not task['enabled']
+                if task.get('started_at') is None and ('started_at' in task or is_new):
+                    task['started_at'] = now
+                task.update(enabled=True, next=now, manual=action == 'run')
+                message = TASK_STARTED
             self.save(db, task)
             self.event(db, message)
             return message
@@ -103,6 +124,7 @@ class Store:
                 return None
             if task['lease'] and task['lease_until'] > now:
                 return None
+            self.recover_started_at(db, task)
             task.update(lease=uuid.uuid4().hex, lease_until=now+300)
             self.save(db, task)
             return task

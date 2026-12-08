@@ -72,12 +72,19 @@ def make_app(store, *, user, password, origin, oci_path, profile, oracle_factory
     def state():
         task, log = store.snapshot()
         if not task:
-            return jsonify(enabled=False, level='idle', message='等待新建任务。', events=log)
+            return jsonify(enabled=False, level='idle', message='等待新建任务。', runtime=None, events=log)
         cfg = task['config']
-        checking = bool(task['lease'] and task['lease_until'] > time.time())
+        now = time.time()
+        checking = bool(task['lease'] and task['lease_until'] > now)
+        started_at = task.get('started_at')
+        runtime = None
+        if started_at is not None:
+            complete = task['level'] == 'success'
+            end = task['updated'] if complete else now
+            runtime = dict(started_at=started_at, seconds=max(0, end-started_at), complete=complete)
         return jsonify(enabled=task['enabled'], checking=checking, level=task['level'], message=task['message'],
                        mode=cfg['mode'], specs=public_specs(cfg) or task.get('specs', {}),
-                       seconds=cfg['interval'], next=task['next'], updated=task['updated'], events=log)
+                       seconds=cfg['interval'], next=task['next'], updated=task['updated'], runtime=runtime, events=log)
 
     @app.post('/manage/check')
     def check():

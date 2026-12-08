@@ -127,6 +127,56 @@ class MonitorTests(TestCase):
         self.store.control('resume')
         self.assertIsNotNone(self.store.claim())
 
+    def test_runtime_starts_once_and_stops_after_success(self):
+        app = make_app(self.store, user='monitor', password='synthetic-example-password',
+                       origin='https://monitor.example.com', oci_path='unused', profile='DEFAULT')
+        client = app.test_client()
+        with patch('monitor.store.time.time', return_value=900):
+            self.store.configure(task_config(STACK))
+            self.assertIsNone(client.get('/api/state').json['runtime'])
+        with patch('monitor.store.time.time', return_value=1000):
+            self.store.control('resume')
+        with patch('monitor.store.time.time', return_value=1100):
+            self.store.control('pause')
+        with patch('monitor.store.time.time', return_value=1200):
+            self.assertEqual(client.get('/api/state').json['runtime'],
+                             dict(started_at=1000, seconds=200, complete=False))
+            self.store.control('resume')
+        with patch('monitor.store.time.time', return_value=1300):
+            claim = self.store.claim()
+            self.store.finish(claim, level='success', message='Synthetic result')
+        with patch('monitor.store.time.time', return_value=1400):
+            self.assertEqual(client.get('/api/state').json['runtime'],
+                             dict(started_at=1000, seconds=300, complete=True))
+
+    def test_legacy_runtime_recovers_current_task_and_persists_at_next_check(self):
+        with patch('monitor.store.time.time', return_value=500):
+            self.start()
+            self.store.control('pause')
+        with patch('monitor.store.time.time', return_value=1000):
+            self.start()
+        with self.store.tx() as db:
+            task = self.store.load(db)
+            del task['started_at']
+            self.store.save(db, task)
+        self.assertEqual(self.store.snapshot()[0]['started_at'], 1000)
+        with patch('monitor.store.time.time', return_value=1200):
+            self.assertEqual(self.store.claim()['started_at'], 1000)
+        self.store = Store(self.store.path)
+        with self.store.tx() as db:
+            self.assertEqual(self.store.load(db)['started_at'], 1000)
+
+    def test_legacy_runtime_with_trimmed_history_is_unknown(self):
+        self.start()
+        with self.store.tx() as db:
+            task = self.store.load(db)
+            del task['started_at']
+            task['level'] = 'waiting'
+            self.store.save(db, task)
+            db.execute('DELETE FROM event')
+        self.store.control('resume')
+        self.assertIsNone(self.store.snapshot()[0].get('started_at'))
+
     def test_web_auth_csrf_and_no_public_configuration(self):
         auth = 'Basic ' + base64.b64encode(b'monitor:synthetic-example-password').decode()
         headers = {'Authorization': auth, 'Origin': 'https://monitor.example.com', 'X-Monitor-Action': '1'}

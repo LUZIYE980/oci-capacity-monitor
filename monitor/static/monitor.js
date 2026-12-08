@@ -5,8 +5,32 @@ let state;
 let reachable = true;
 let intervalChanged = false;
 let refreshing = false;
+let runtimeAnchor = null;
+
+function elapsedAt(now) {
+  return runtimeAnchor.seconds + (runtimeAnchor.complete ? 0 : (now-runtimeAnchor.at)/1000);
+}
+
+function syncRuntime(runtime) {
+  if (!runtime) {
+    runtimeAnchor = null;
+    return;
+  }
+  const at = performance.now();
+  const sameTask = runtimeAnchor?.started_at === runtime.started_at;
+  const seconds = sameTask && !runtime.complete ? Math.max(runtime.seconds, elapsedAt(at)) : runtime.seconds;
+  runtimeAnchor = {...runtime, seconds, at};
+}
 
 function clock() {
+  if (runtimeAnchor) {
+    const seconds = Math.max(0, Math.floor(elapsedAt(performance.now())));
+    const padded = (value) => String(value).padStart(2, '0');
+    get('task-runtime').textContent = Math.floor(seconds/86400) + ' 天 ' + padded(Math.floor(seconds/3600)%24) +
+      ' 小时 ' + padded(Math.floor(seconds/60)%60) + ' 分 ' + padded(seconds%60) + ' 秒';
+  } else {
+    get('task-runtime').textContent = '—';
+  }
   if (!state || !reachable) return;
   get('service').textContent = state.level === 'success' ? '任务已完成' : state.checking ? '检查中' :
     state.enabled ? '运行中' : state.mode ? '已暂停' : '等待新建任务';
@@ -63,6 +87,7 @@ async function refresh() {
     if (!result.ok) throw new Error('Sync failed');
     state = await result.json();
     reachable = true;
+    syncRuntime(state.runtime);
     get('recent').textContent = state.message;
     get('checked').textContent = state.updated ? `${date.format(new Date(state.updated*1000))}（北京时间）` : '尚无记录';
     get('frequency').textContent = state.seconds ? (state.seconds%60 === 0 ? `${state.seconds/60} 分钟` : `${state.seconds} 秒`) : '—';
